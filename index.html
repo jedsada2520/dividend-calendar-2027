@@ -1,1 +1,147 @@
-
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ปฏิทินเงินปันผล 2027</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f6f5;--panel:#fff;--line:#d9e2df;--text:#14231f;--muted:#5d716b;--accent:#0f7b62;--on:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1a1c;--panel:#172528;--line:#2b3f42;--text:#e7f0ee;--muted:#93aaa6;--accent:#3ecfa5;--on:#062019}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;padding:16px}
+main{max-width:980px;margin:auto}
+h1{font-size:1.1rem;margin:0;color:var(--muted)}
+h2{font-size:1rem;margin:28px 0 10px}
+.total{font-size:clamp(2.4rem,11vw,4rem);font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.sub{color:var(--muted);font-size:.85rem}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+button,select,input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer}
+button.on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+svg{display:block;width:100%;height:auto;font-size:11px}
+svg text{fill:var(--muted)}
+svg .col{cursor:pointer}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.85rem;margin-top:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.m{text-align:left}.m b{display:block;font-size:1.1rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;white-space:nowrap}
+td,th{padding:8px;border-bottom:1px solid var(--line);text-align:right}
+td:first-child,th:first-child{text-align:left}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;width:min(420px,92vw)}
+dialog label{display:block;margin:8px 0;font-size:.85rem}dialog input{display:block;width:100%}
+</style>
+</head>
+<body><main>
+<h1>ปฏิทินเงินปันผล 2027</h1>
+<div class="total" id="total"></div>
+<div class="sub" id="stats"></div>
+<div class="bar" id="modes"></div>
+<div class="bar sub"><label>ภาษี (%) <input id="tax" type="number" step="0.1" min="0" max="100" style="width:85px"></label><label>บาทต่อดอลลาร์ <input id="fx" type="number" step="0.01" min="1" style="width:95px"></label></div>
+<h2>ปันผลรายเดือน</h2>
+<div class="box"><div id="chart"></div><div class="legend" id="legend"></div><div class="sub" id="detail" aria-live="polite">แตะแท่งกราฟหรือเดือนเพื่อดูรายละเอียด</div></div>
+<h2>ปฏิทิน 12 เดือน</h2><div class="months" id="cal"></div>
+<h2>หุ้นในพอร์ต</h2>
+<div class="bar"><button class="on" id="add">เพิ่มหุ้น</button></div>
+<div class="box scroll"><table><thead><tr><th>หุ้น</th><th>จำนวน</th><th>ต้นทุน</th><th>ปันผล/รอบ</th><th>เดือนจ่าย</th><th>ทั้งปี</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<h2>นำเข้าและส่งออก</h2>
+<div class="bar"><button id="outCsv">ส่งออก CSV</button><button id="tpl">ดาวน์โหลดแม่แบบ CSV</button><button id="outJson">ส่งออก JSON</button></div>
+<div class="bar"><select id="how" aria-label="วิธีนำเข้า"><option value="merge">รวมกับพอร์ตเดิม (ชื่อซ้ำจะอัปเดต)</option><option value="replace">แทนที่พอร์ตทั้งหมด</option></select><button id="inBtn">นำเข้า CSV / JSON</button><input id="file" type="file" accept=".csv,.json" hidden></div>
+<div id="msg" class="sub" role="status"></div>
+<div class="bar"><button id="reset">รีเซ็ตเป็นค่าเริ่มต้น</button></div>
+<p class="sub">ข้อมูลเก็บในเบราว์เซอร์เครื่องนี้ ควรส่งออกสำรองไว้เป็นระยะ</p>
+</main>
+<dialog id="dlg"><form method="dialog" id="form">
+<label>ชื่อหุ้น<input name="ticker" required></label>
+<label>จำนวนหุ้น<input name="shares" type="number" step="any" min="0" required></label>
+<label>ต้นทุนเฉลี่ย (USD)<input name="avgCost" type="number" step="any" min="0" required></label>
+<label>ปันผลต่อหุ้นต่อรอบ (USD)<input name="divPerPay" type="number" step="any" min="0" required></label>
+<label>เดือนที่จ่าย เช่น 3,6,9,12<input name="months" required></label>
+<div class="bar"><button class="on">บันทึก</button><button type="button" id="cancel">ยกเลิก</button></div>
+</form></dialog>
+<script>
+const KEY="div_calendar_2027_v1",M="ม.ค. ก.พ. มี.ค. เม.ย. พ.ค. มิ.ย. ก.ค. ส.ค. ก.ย. ต.ค. พ.ย. ธ.ค.".split(" ");
+const COL=["#1b9e77","#e08214","#5e81d6","#d6568c","#8e6cc9","#c2a31a","#2ba6c4","#c8553d","#6a994e","#8d8d8d"];
+const H=(t,s,c,d,m)=>({id:t.toLowerCase(),ticker:t,shares:s,avgCost:c,divPerPay:d,months:m});
+const ALL=[1,2,3,4,5,6,7,8,9,10,11,12],Q=[3,6,9,12];
+const DEF={taxRate:15,fxRate:34.5,viewMode:"gross_usd",holdings:[H("INVH",.51361,28.3287,.31,Q),H("O",1,58,.265,ALL),H("SCHD",1,28,.25,Q),H("KO",1,63,.485,[4,7,10,12]),H("MAIN",1,52,.255,ALL)]};
+const $=id=>document.getElementById(id),copy=o=>JSON.parse(JSON.stringify(o));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+let S=copy(DEF),editId=null;
+try{S={...S,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{$("msg").textContent="บันทึกในเครื่องไม่ได้ กรุณาส่งออกไฟล์สำรอง"}}
+function fmt(g){const net=g*(1-S.taxRate/100),th=S.viewMode=="thb",v=S.viewMode=="gross_usd"?g:th?net*S.fxRate:net;return(th?"฿":"$")+v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function render(){
+ const months=M.map(()=>[]);let cost=0;
+ S.holdings.forEach((h,i)=>{cost+=h.shares*h.avgCost;h.months.forEach(m=>months[m-1].push({t:h.ticker,a:h.shares*h.divPerPay,c:COL[i%COL.length]}))});
+ const sum=months.map(l=>l.reduce((a,x)=>a+x.a,0)),tot=sum.reduce((a,b)=>a+b,0),max=Math.max(...sum,.01)*1.15;
+ $("total").textContent=fmt(tot);
+ $("stats").textContent=`เฉลี่ยเดือนละ ${fmt(tot/12)}, ต้นทุนพอร์ต $${cost.toFixed(2)}, yield ก่อนภาษี ${(cost?tot/cost*100:0).toFixed(2)}%`;
+ $("modes").innerHTML=[["gross_usd","ก่อนภาษี (USD)"],["net_usd","หลังภาษี (USD)"],["thb","หลังภาษี (บาท)"]].map(([v,l])=>`<button data-mode="${v}" class="${S.viewMode==v?"on":""}">${l}</button>`).join("");
+ $("tax").value=S.taxRate;$("fx").value=S.fxRate;
+ const W=Math.max(320,Math.min($("chart").clientWidth||360,940)),Ht=240,B=218,step=W/12,y=v=>B-v/max*190;
+ let g=`<svg viewBox="0 0 ${W} ${Ht}" role="img" aria-label="กราฟปันผลรายเดือน">`;
+ [0,.5,1].forEach(f=>g+=`<line x1="0" x2="${W}" y1="${y(max*f)}" y2="${y(max*f)}" stroke="var(--line)"/>`);
+ months.forEach((l,i)=>{let b=0;g+=`<g class="col" data-m="${i}"><rect x="${i*step}" width="${step}" height="${Ht}" fill="transparent"/>`;
+  l.forEach(x=>{const top=y(b+x.a);g+=`<rect x="${i*step+step*.18}" y="${top}" width="${step*.64}" height="${Math.max(0,y(b)-top-1)}" rx="2" fill="${x.c}"/>`;b+=x.a});
+  const cx=i*step+step/2;g+=`<text x="${cx}" y="${Ht-5}" text-anchor="middle">${M[i]}</text><text x="${cx}" y="${y(b)-5}" text-anchor="middle" style="font-size:${W<500?8:11}px">${fmt(sum[i])}</text></g>`});
+ const av=y(tot/12);g+=`<line x1="0" x2="${W}" y1="${av}" y2="${av}" stroke="var(--text)" stroke-dasharray="4 4" opacity=".55"/></svg>`;
+ $("chart").innerHTML=g;
+ $("legend").innerHTML=S.holdings.map((h,i)=>`<span><i class="dot" style="background:${COL[i%COL.length]}"></i>${esc(h.ticker)}</span>`).join("")+"<span>เส้นประ = ค่าเฉลี่ย</span>";
+ $("cal").innerHTML=months.map((l,i)=>`<button class="m" data-m="${i}">${M[i]}<b>${fmt(sum[i])}</b><span class="sub">${l.map(x=>esc(x.t)).join(", ")||"ไม่มีรอบจ่าย"}</span></button>`).join("");
+ $("rows").innerHTML=S.holdings.map(h=>`<tr><td><b>${esc(h.ticker)}</b></td><td>${+h.shares}</td><td>$${(+h.avgCost).toFixed(2)}</td><td>$${(+h.divPerPay).toFixed(3)}</td><td>${h.months.join(", ")}</td><td>${fmt(h.shares*h.divPerPay*h.months.length)}</td><td><button data-edit="${esc(h.id)}">แก้</button> <button data-del="${esc(h.id)}">ลบ</button></td></tr>`).join("")||`<tr><td colspan="7">ยังไม่มีหุ้น กด “เพิ่มหุ้น” หรือนำเข้า CSV</td></tr>`;
+ $("detail").dataset.v=JSON.stringify(months.map((l,i)=>M[i]+": "+(l.map(x=>x.t+" "+fmt(x.a)).join(", ")||"ไม่มีรอบจ่าย")));
+}
+/* CSV */
+function parseCsv(t){const rows=[[""]];let q=false;t=t.replace(/^\uFEFF/,"");
+ const d=t.split("\n")[0].includes(";")&&!t.split("\n")[0].includes(",")?";":",";
+ for(let i=0;i<t.length;i++){const c=t[i],r=rows[rows.length-1];
+  if(q){if(c=='"'){if(t[i+1]=='"'){r[r.length-1]+='"';i++}else q=false}else r[r.length-1]+=c}
+  else if(c=='"')q=true;else if(c==d)r.push("");else if(c=="\n")rows.push([""]);else if(c!="\r")r[r.length-1]+=c}
+ return rows.filter(r=>r.some(x=>x.trim()))}
+function clean(o){const n=v=>String(v??"").trim()===""?NaN:Number(String(v).replace(/[$,\s]/g,""));
+ const ticker=String(o.ticker||"").trim().toUpperCase(),shares=n(o.shares),avgCost=n(o.avgCost),divPerPay=n(o.divPerPay);
+ const months=[...new Set((Array.isArray(o.months)?o.months:String(o.months||"").split(/[;,|\s]+/)).map(Number))].filter(m=>Number.isInteger(m)&&m>=1&&m<=12).sort((a,b)=>a-b);
+ if(!ticker||![shares,avgCost,divPerPay].every(v=>v>=0)||!months.length)return null;
+ return{id:ticker.toLowerCase(),ticker,shares,avgCost,divPerPay,months}}
+const HEAD=["Ticker","Shares","AvgCost_USD","DivPerPay_USD","Months"];
+function down(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+const csv=rows=>"\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+$("outCsv").onclick=()=>down("dividend-2027.csv",csv([HEAD,...S.holdings.map(h=>[h.ticker,h.shares,h.avgCost,h.divPerPay,h.months.join(";")])]),"text/csv");
+$("tpl").onclick=()=>down("dividend-template.csv",csv([HEAD,["KO",1,63,.485,"4;7;10;12"]]),"text/csv");
+$("outJson").onclick=()=>down("dividend-2027.json",JSON.stringify(S,null,2),"application/json");
+$("inBtn").onclick=()=>$("file").click();
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{const text=await f.text();let raw,extra={};
+  if(/\.json$/i.test(f.name)){const j=JSON.parse(text);raw=j.holdings;extra=j}
+  else{const[h,...r]=parseCsv(text),ix=HEAD.map(k=>h.findIndex(x=>x.trim().toLowerCase()==k.toLowerCase()));
+   if(ix.includes(-1))throw Error("หัวตารางต้องมี "+HEAD.join(", "));
+   raw=r.map(x=>({ticker:x[ix[0]],shares:x[ix[1]],avgCost:x[ix[2]],divPerPay:x[ix[3]],months:x[ix[4]]}))}
+  const good=raw.map(clean).filter(Boolean),bad=raw.length-good.length;
+  if(!good.length)throw Error("ไม่พบแถวที่ใช้ได้");
+  const map=new Map($("how").value=="merge"?S.holdings.map(h=>[h.ticker,h]):[]);good.forEach(h=>map.set(h.ticker,h));
+  for(const k of["taxRate","fxRate"])if(Number.isFinite(extra[k]))S[k]=extra[k];
+  S.holdings=[...map.values()];save();render();
+  $("msg").textContent=`นำเข้าแล้ว ${good.length} รายการ`+(bad?`, ข้าม ${bad} แถวที่ข้อมูลไม่ครบหรือผิด`:"");
+ }catch(err){$("msg").textContent="นำเข้าไม่ได้: "+err.message}
+ e.target.value=""};
+document.onclick=e=>{const t=e.target.closest("[data-mode],[data-m],[data-edit],[data-del]");if(!t)return;const d=t.dataset;
+ if(d.mode){S.viewMode=d.mode;save();render()}
+ else if(d.m!==undefined)$("detail").textContent=JSON.parse($("detail").dataset.v)[d.m];
+ else if(d.edit)open_(S.holdings.find(h=>h.id==d.edit));
+ else if(confirm("ลบหุ้นนี้ใช่ไหม?")){S.holdings=S.holdings.filter(h=>h.id!=d.del);save();render()}};
+function open_(h){editId=h?h.id:null;const f=$("form");f.reset();if(h)for(const k of["ticker","shares","avgCost","divPerPay","months"])f[k].value=h[k];$("dlg").showModal()}
+$("add").onclick=()=>open_();$("cancel").onclick=()=>$("dlg").close();
+$("form").onsubmit=e=>{const item=clean(Object.fromEntries(new FormData(e.target)));
+ if(!item){e.preventDefault();alert("ตรวจข้อมูลอีกครั้ง โดยเฉพาะเดือนที่จ่าย (1–12)");return}
+ S.holdings=S.holdings.filter(h=>h.id!=editId&&h.ticker!=item.ticker).concat(item);save();render()};
+$("tax").onchange=e=>{S.taxRate=Math.min(100,Math.max(0,+e.target.value||0));save();render()};
+$("fx").onchange=e=>{S.fxRate=+e.target.value||34.5;save();render()};
+$("reset").onclick=()=>{if(confirm("รีเซ็ตพอร์ตเป็นค่าเริ่มต้นใช่ไหม?")){S=copy(DEF);save();render()}};
+addEventListener("resize",render);
+render();
+</script>
+</body></html>
